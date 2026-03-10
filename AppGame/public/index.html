@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#05080F">
+  <title>D2D Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+  <script>
+        window.window_levels = [];
+        console.log("开始加载 levels.json...");
+        $.getJSON("levels.json", function(data) {
+            window.window_levels = data; 
+            if (window.initGameWithExternalData) window.initGameWithExternalData(data);
+        }).fail(function() { console.error("jQuery 加载失败"); });
+  </script>
+</head>
+<body data-view="view-home">
+  <div id="app-shell">
+    
+    <div id="hud-top">
+        <button class="hud-back" onclick="backToMenu()" id="btn-back-hud" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div style="flex:1"></div>
+        <div class="hud-pill" onclick="openShop()">
+            <span class="coin">🪙</span>
+            <span id="coin-display" class="value">0</span>
+            <span class="plus">+</span>
+        </div>
+    </div>
+
+    <main id="app-main">
+      
+      <div id="view-home" class="view-section active home-layout">
+        <div class="home-header-clean">
+            <h1 class="logo-clean">D2D<br><span>PUZZLE</span></h1>
+            <p class="logo-sub">LOGIC & ORDER</p>
+        </div>
+
+        <div class="menu-list-large">
+            <div class="clean-card-large menu-classic" onclick="onMainBtnClick()">
+                <div class="clean-icon-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+                        <rect x="3" y="3" width="18" height="18" rx="4" ry="4"></rect>
+                        <line x1="8" y1="12" x2="16" y2="12"></line>
+                        <line x1="8" y1="8" x2="16" y2="8"></line>
+                        <line x1="8" y1="16" x2="16" y2="16"></line>
+                    </svg>
+                </div>
+                <div class="clean-text-large">
+                    <h3 data-i18n="home_classic">Classic Mode</h3>
+                    <p id="home-classic-sub">Level 1</p>
+                </div>
+                <div class="clean-arrow-large">›</div>
+            </div>
+
+            <div class="clean-card-large menu-daily" onclick="goToDailyChallenge()">
+                <div class="clean-icon-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+                        <rect x="3" y="4" width="18" height="18" rx="4" ry="4"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                </div>
+                <div class="clean-text-large">
+                    <h3><span data-i18n="home_daily">Daily Challenge</span> <span id="home-daily-badge" class="badge-inline" style="display:none;">3</span></h3>
+                    <p id="home-daily-timer">Loading...</p>
+                </div>
+                <div class="clean-arrow-large">›</div>
+            </div>
+
+            <div class="clean-card-large menu-pvp" onclick="startPvpMatch()">
+                <div class="clean-icon-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+                        <path d="M14.5 17.5L3 6l3-3 11.5 11.5"></path>
+                        <path d="M13 19l6 6 3-3-6-6"></path>
+                        <path d="M8.5 14.5L10 16l-2 2-1-1v-2h2z"></path>
+                        <path d="M16 10l1.5-1.5 2 2-1.5 1.5-2-2z"></path>
+                        <path d="M19 8l1.5-1.5"></path>
+                        <path d="M21 6l-1.5 1.5"></path>
+                    </svg>
+                </div>
+                <div class="clean-text-large">
+                    <h3>PVP Arena</h3>
+                    <p>Cost 100 / Win 200</p>
+                </div>
+                <div class="clean-arrow-large">›</div>
+            </div>
+        </div>
+      </div>
+
+      <div id="view-level-select" class="view-section">
+        <h2 class="section-title" data-i18n="levels_title">Select Level</h2>
+        <div class="pagination-controls">
+            <button onclick="changePage(-1)">◀</button>
+            <span id="page-indicator">1</span>
+            <button onclick="changePage(1)">▶</button>
+        </div>
+        <div id="level-grid" class="level-grid"></div>
+      </div>
+
+      <div id="view-game" class="view-section">
+        <h2 id="level-title">...</h2>
+        <div id="game-timer">00:00</div>
+        <div id="game-container"><canvas id="gameCanvas"></canvas><div id="overlay">PERFECT!</div></div>
+        
+        <div class="game-controls-bar">
+            <div class="control-item" onclick="watchAdForCoins()">
+                <div class="control-btn-circle">
+                    <div class="control-badge red">FREE</div>
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </div>
+                <div class="control-label gold">+100</div>
+            </div>
+            <div class="control-item" onclick="realShowHint()">
+                <div class="control-btn-circle">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+                </div>
+                <div class="control-label">150</div>
+            </div>
+            <div class="control-item" onclick="buySkip()">
+                <div class="control-btn-circle">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+                </div>
+                <div class="control-label">300</div>
+            </div>
+            <div class="control-item" onclick="openShop()">
+                <div class="control-btn-circle">
+                    <div class="control-badge primary">SALE</div>
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>
+                </div>
+                <div class="control-label">Shop</div>
+            </div>
+        </div>
+      </div>
+
+      <div id="view-daily" class="view-section">
+        <h2 class="section-title">📅 <span data-i18n="daily_title">Daily Challenge</span></h2>
+        <p class="daily-ends-in">Ends in: <span id="daily-countdown-timer">--:--:--</span></p>
+
+        <div class="level-grid daily-nodes">
+            <div id="daily-btn-0" class="level-btn" onclick="startDailyLevel(0)">1</div>
+            <div id="daily-btn-1" class="level-btn locked" onclick="startDailyLevel(1)">🔒</div>
+            <div id="daily-btn-2" class="level-btn locked" onclick="startDailyLevel(2)">🔒</div>
+        </div>
+
+        <div id="daily-time-log" class="daily-time-log"></div>
+
+        <div id="daily-bottom-section" class="daily-bottom-section" style="display: none;">
+            <div class="db-label">Total Time</div>
+            <div id="daily-total-timer" class="db-total">00:00</div>
+            <button class="btn-primary" onclick="window.openLeaderboard('daily-speed')">🏆 View Leaderboard</button>
+        </div>
+      </div>
+
+      <div id="view-leaderboard" class="view-section">
+        <h2 class="section-title" data-i18n="rank_title">Leaderboard</h2>
+        <div class="lb-container">
+            <div class="lb-tabs">
+                <button class="lb-tab active" id="tab-main" onclick="switchLeaderboardTab('main')">Classic</button>
+                <button class="lb-tab" id="tab-daily-speed" onclick="switchLeaderboardTab('daily-speed')">Daily</button>
+                <button class="lb-tab" id="tab-daily-medals" onclick="switchLeaderboardTab('daily-medals')">Medals</button>
+            </div>
+            <div class="table-wrapper">
+                <table class="leaderboard-table">
+                    <thead><tr id="lb-header-row"></tr></thead>
+                    <tbody id="lb-body"></tbody>
+                </table>
+            </div>
+            <div id="lb-my-rank" class="sticky-footer-row" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div id="view-setting" class="view-section">
+        <h2 class="section-title" data-i18n="setting_title">Settings</h2>
+        <div class="setting-item" onclick="toggleSetting('sfx')">
+            <div class="setting-label">🔊 SFX</div><div class="toggle-switch" id="toggle-sfx"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="setting-item" onclick="toggleSetting('music')">
+            <div class="setting-label">🎵 BGM</div><div class="toggle-switch" id="toggle-music"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="setting-item" onclick="toggleSetting('vibration')">
+            <div class="setting-label">📳 Haptics</div><div class="toggle-switch" id="toggle-vibration"><div class="toggle-knob"></div></div>
+        </div>
+      </div>
+
+      <div id="view-profile" class="view-section profile-view-redesign">
+        <h2 class="section-title" data-i18n="profile_title">Profile</h2>
+
+        <div class="elevated-card-v4 profile-hero-solid">
+            <div class="pp-avatar-wrapper" onclick="triggerAvatarUpload()">
+                <div id="profile-avatar" class="pp-avatar-inner">G</div>
+                <div class="pp-camera-icon">📷</div>
+                <input type="file" id="avatar-upload" hidden accept="image/*" onchange="handleAvatarUpload(this)">
+            </div>
+            
+            <div class="ph-info">
+                <div class="ph-name-row">
+                    <h3 id="profile-name">Guest</h3>
+                    <img id="profile-flag-img" src="" alt="flag">
+                </div>
+                <div class="ph-meta-row">
+                    <div id="profile-level-display" class="ph-level-badge">Lv 1</div>
+                    <span class="ph-meta-dot">•</span>
+                    <span id="profile-country-name" class="ph-country-name">country</span>
+                </div>
+            </div>
+            
+            <button class="pp-edit-btn" onclick="editUsername()" aria-label="Edit profile">✎</button>
+        </div>
+
+        <div class="elevated-card-v4 profile-stats-card">
+            <div class="pp-section-title">DAILY MEDALS</div>
+            <div class="pp-medals-grid-v5">
+                <div class="pp-box-medal pp-gold"><div class="pp-box-head"><div class="pp-box-icon">🥇</div><div class="pp-box-label">GOLD</div></div><div class="pp-box-val" id="medal-gold" style="color:#FFD700">0</div></div>
+                <div class="pp-box-medal pp-silver"><div class="pp-box-head"><div class="pp-box-icon">🥈</div><div class="pp-box-label">SILVER</div></div><div class="pp-box-val" id="medal-silver" style="color:#C0C0C0">0</div></div>
+                <div class="pp-box-medal pp-bronze"><div class="pp-box-head"><div class="pp-box-icon">🥉</div><div class="pp-box-label">BRONZE</div></div><div class="pp-box-val" id="medal-bronze" style="color:#c98a58">0</div></div>
+                <div class="pp-box-medal pp-iron"><div class="pp-box-head"><div class="pp-box-icon">🛡</div><div class="pp-box-label">IRON</div></div><div class="pp-box-val" id="medal-iron" style="color:#888">0</div></div>
+            </div>
+
+            <div class="pp-divider"></div>
+
+            <div class="pp-section-title">PVP ARENA</div>
+            <div class="pp-pvp-grid profile-pvp-redesign">
+                <div class="pp-stat-box pvp-win"><div class="pp-stat-label">WINS</div><div class="pp-stat-val" id="pvp-w">0</div></div>
+                <div class="pp-stat-box pvp-lose"><div class="pp-stat-label">LOSSES</div><div class="pp-stat-val" id="pvp-l">0</div></div>
+                <div class="pp-rate-visual">
+                    <div class="pp-rate-wave"></div>
+                    <div class="pp-rate-ring" id="pvp-rate-ring">
+                        <div class="pp-rate-core">
+                            <div class="pp-rate-num" id="pvp-rate">0%</div>
+                            <div class="pp-rate-caption">WIN RATE</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pp-divider"></div>
+
+            <div class="pp-playtime-row pp-sys-row">
+                <span class="pp-sys-label">Total Play Time</span>
+                <span id="profile-total-time" class="pp-sys-val">0h 0m</span>
+            </div>
+
+            <div class="pp-divider"></div>
+
+            <div class="pp-section-title">ACCOUNT STATUS</div>
+            
+            <div id="auth-guest-section" class="auth-row">
+                <button class="btn-sync-google" onclick="loginGoogle()">
+                    <svg viewBox="0 0 48 48" width="16" height="16"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    Sync progress
+                </button>
+            </div>
+            
+            <div id="auth-user-section" class="auth-row" style="display: none;">
+                <div id="auth-provider-name">GOOGLE USER</div>
+                <div class="auth-btn-group">
+                    <button class="btn-secondary profile-mini-btn" onclick="logoutUser()">LOG OUT</button>
+                    <button class="btn-secondary profile-mini-btn btn-del" onclick="deleteAccount()">DELETE</button>
+                </div>
+            </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="bottom-nav">
+        <div class="nav-item" id="nav-profile" onclick="openProfile(null)">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            <div>Profile</div>
+        </div>
+        <div class="nav-item" id="nav-rank" onclick="openLeaderboard()">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg>
+            <div>Rank</div>
+        </div>
+        <div class="nav-item nav-home active" id="nav-home" onclick="backToHome()">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <div>Home</div>
+        </div>
+        <div class="nav-item" id="nav-levels" onclick="goToLevelSelect()">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+            <div>Levels</div>
+        </div>
+        <div class="nav-item" id="nav-setting" onclick="openSettings()">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+            <div>Setting</div>
+        </div>
+    </div>
+  </div>
+
+  <div id="shop-modal" class="modal-overlay">
+    <div class="modal-box">
+        <div class="modal-header"><h2>🛒 Shop</h2><button class="btn-icon" onclick="closeShop()">×</button></div>
+        <div class="shop-grid">
+            <div class="shop-item free" onclick="watchAdForCoins()">
+                <div class="item-icon">📺</div><div class="item-name">Watch Ad</div><div class="item-reward">+100</div>
+            </div>
+            <div class="shop-item" onclick="purchaseCoins()">
+                <div class="item-icon">💰</div><div class="item-name">Coin Pack</div><div class="item-reward">+500</div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <div id="daily-modal" class="modal-overlay">
+    <div class="modal-box">
+        <div class="modal-header"><h2>📅 Daily Reward</h2><button class="btn-icon" onclick="closeDailyModal()">×</button></div>
+        <div class="modal-hero-icon">🎁</div>
+        <div class="modal-huge-text">+100</div>
+        <p>Come back tomorrow for more</p>
+        <div class="modal-btn-group">
+            <button class="btn-primary" onclick="claimDaily(false)">Claim</button>
+            <button class="btn-secondary" onclick="claimDaily(true)">Double (+200)</button>
+        </div>
+    </div>
+  </div>
+
+  <div id="yesterday-top3-modal" class="modal-overlay">
+    <div class="modal-box">
+      <h2>Yesterday's Top 3</h2>
+      <p>Daily Challenge Results</p>
+      <div id="yt-list" class="yt-list-container"></div>
+      <button class="btn-primary" onclick="closeYesterdayTop3()">Continue</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="hall-of-fame-modal">
+      <div class="modal-box">
+          <div class="hof-header">
+              <div class="modal-hero-icon">👑</div>
+              <h2>YESTERDAY'S TOP 3</h2>
+              <p id="hof-date">LOADING...</p>
+          </div>
+          <div id="hof-list-container"></div>
+          <button class="btn-primary" onclick="closeHallOfFameAndShowReward()">CONTINUE</button>
+      </div>
+  </div>
+
+  <div id="win-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-hero-icon">🎉</div>
+      <h2>COMPLETED!</h2>
+      <p>Time: <span data-win-time>00:00</span></p>
+      <div id="win-reward-wrap">
+        <span data-win-coin>🪙</span> <span data-win-reward>+10</span>
+      </div>
+      <button class="btn-primary" onclick="closeWinModalAndContinue()">Continue</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay pvp-matching-modal" id="pvp-matching-modal">
+    <div id="pvp-stage-combined" class="pvp-slash-stage">
+      <div class="pvp-search-badge" id="pvp-match-title">🔍 SEARCHING...</div>
+
+      <!-- MY SIDE -->
+      <div class="vs-fighter vs-left my-fighter">
+          <div class="vs-side-layout">
+            <div class="vs-left-col">
+              <div class="vs-identity">
+                <div class="vs-avatar-wrap">
+                  <div class="f-avatar" id="pvp-my-avatar">G</div>
+                </div>
+
+                <div class="vs-name-block">
+                  <div class="f-tag primary-bg">YOU</div>
+                  <div class="f-name" id="pvp-my-name">Guest</div>
+                  <div class="vs-tag-row">
+                    <img src="" id="vs-my-flag" class="vs-flag">
+                    <div class="vs-mini-meta">
+                      <span class="vs-mini-label">LV</span>
+                      <span class="vs-mini-value primary-txt" id="vs-my-lv">1</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vs-medal-stack">
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon gold">🥇</span><span class="vs-medal-label">GOLD</span></span>
+                  <span class="vs-medal-value gold" id="vs-my-g">0</span>
+                </div>
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon silver">🥈</span><span class="vs-medal-label">SILVER</span></span>
+                  <span class="vs-medal-value silver" id="vs-my-s">0</span>
+                </div>
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon bronze">🥉</span><span class="vs-medal-label">BRONZE</span></span>
+                  <span class="vs-medal-value bronze" id="vs-my-b">0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="vs-right-col">
+              <div class="vs-rate-ring-card">
+                <div class="pp-rate-ring" id="vs-my-rate-ring" style="--rate:0;">
+                  <div class="pp-rate-core">
+                    <div class="pp-rate-num" id="vs-my-rate">0%</div>
+                    <div class="pp-rate-caption">WIN RATE</div>
+                  </div>
+                </div>
+                <div class="vs-wl-line"><span id="vs-my-w">0</span>W · <span id="vs-my-l">0</span>L</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      <!-- CENTER -->
+      <div class="pvp-center-vs" id="vs-emblem">VS</div>
+
+      <!-- OPP SIDE -->
+      <div class="vs-fighter vs-right opp-fighter">
+        <div id="opp-searching-ui" class="vs-search-shell">
+          <div class="radar-spinner"></div>
+          <div class="vs-search-text">FINDING CHALLENGER...</div>
+        </div>
+
+        <div id="opp-found-ui" style="display:none;">
+          <div class="vs-side-layout reverse">
+            <div class="vs-right-col">
+              <div class="vs-rate-ring-card">
+                <div class="pp-rate-ring danger-rate-ring" id="vs-opp-rate-ring" style="--rate:0;">
+                  <div class="pp-rate-core">
+                    <div class="pp-rate-num" id="vs-opp-rate">0%</div>
+                    <div class="pp-rate-caption">WIN RATE</div>
+                  </div>
+                </div>
+                <div class="vs-wl-line"><span id="vs-opp-w">0</span>W · <span id="vs-opp-l">0</span>L</div>
+              </div>
+            </div>
+
+            <div class="vs-left-col right-align">
+              <div class="vs-identity reverse">
+                <div class="vs-name-block right-align">
+                  <div class="f-tag danger-bg">OPPONENT</div>
+                  <div class="f-name" id="pvp-opp-name">Unknown</div>
+                  <div class="vs-tag-row right-align">
+                    <div class="vs-mini-meta">
+                      <span class="vs-mini-label">LV</span>
+                      <span class="vs-mini-value danger-txt" id="vs-opp-lv">1</span>
+                    </div>
+                    <img src="" id="vs-opp-flag" class="vs-flag">
+                  </div>
+                </div>
+
+                <div class="vs-avatar-wrap">
+                  <div class="f-avatar red-border" id="pvp-opp-avatar">?</div>
+                </div>
+              </div>
+
+              <div class="vs-medal-stack">
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon gold">🥇</span><span class="vs-medal-label">GOLD</span></span>
+                  <span class="vs-medal-value gold" id="vs-opp-g">0</span>
+                </div>
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon silver">🥈</span><span class="vs-medal-label">SILVER</span></span>
+                  <span class="vs-medal-value silver" id="vs-opp-s">0</span>
+                </div>
+                <div class="vs-medal-pill">
+                  <span class="vs-medal-left"><span class="vs-medal-icon bronze">🥉</span><span class="vs-medal-label">BRONZE</span></span>
+                  <span class="vs-medal-value bronze" id="vs-opp-b">0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pvp-result-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-hero-icon" id="pvp-result-icon">⚔️</div>
+      <h2 id="pvp-result-title">...</h2>
+      <div id="pvp-result-sub" class="modal-sub-texts">...</div>
+      <div id="pvp-result-reward-wrap">
+        <span id="pvp-result-coin-icon">🪙</span> <span id="pvp-result-reward">0</span>
+      </div>
+      <button class="btn-primary" onclick="handlePvpContinue()">Continue</button>
+    </div>
+  </div>
+
+  <div id="daily-result-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-hero-icon" id="dr-medal-icon">🏅</div>
+      <h2>REWARD UNLOCKED</h2>
+      <p>Your Daily Challenge Rank: <span id="dr-rank-val" style="color:#fff;font-weight:900;">#0</span></p>
+      <div id="win-reward-wrap">
+        <span>🪙</span> <span id="dr-coin-val">+0</span>
+      </div>
+      <button class="btn-primary" onclick="closeDailyResultModal()">Claim</button>
+    </div>
+  </div>
+
+  <div id="sys-dialog-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-hero-icon">⚠️</div>
+      <h2 id="sys-dialog-title">NOTICE</h2>
+      <p id="sys-dialog-msg">...</p>
+      <div class="modal-btn-group horizontal">
+        <button id="sys-dialog-cancel" class="btn-secondary" style="display: none;">Cancel</button>
+        <button id="sys-dialog-confirm" class="btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="player-profile-modal" class="modal-overlay">
+    <div class="modal-box pp-modal-box">
+      <div class="pp-cover">
+        <button class="btn-close-abs" onclick="closePlayerProfile()">×</button>
+      </div>
+      <div class="pp-avatar-wrapper">
+          <div id="modal-player-avatar" class="pp-avatar-inner">?</div>
+      </div>
+      <div class="pp-user-info">
+          <div class="pp-name-row">
+              <h3 id="modal-player-name">Name</h3>
+              <img id="modal-player-flag" src="" style="display:none;">
+          </div>
+          <div class="pp-level-badge" id="modal-player-level">Lv 1</div>
+      </div>
+      
+      <div class="pp-section-title">DAILY MEDALS</div>
+      <div class="pp-medals-grid-v5">
+          <div class="pp-box-medal">
+              <div class="pp-box-icon">🥇</div><div class="pp-box-label">Gold</div><div class="pp-box-val" id="modal-player-gold">0</div>
+          </div>
+          <div class="pp-box-medal">
+              <div class="pp-box-icon">🥈</div><div class="pp-box-label">Silver</div><div class="pp-box-val" id="modal-player-silver">0</div>
+          </div>
+          <div class="pp-box-medal">
+              <div class="pp-box-icon">🥉</div><div class="pp-box-label">Bronze</div><div class="pp-box-val" id="modal-player-bronze">0</div>
+          </div>
+          <div class="pp-box-medal">
+              <div class="pp-box-icon">🛡️</div><div class="pp-box-label">Iron</div><div class="pp-box-val" id="modal-player-iron">0</div>
+          </div>
+      </div>
+
+      <div class="pp-section-title">PVP ARENA</div>
+      <div class="pp-pvp-grid">
+          <div class="pp-stat-box"><div class="pp-stat-label">WINS</div><div class="pp-stat-val primary-txt" id="modal-player-wins">0</div></div>
+          <div class="pp-stat-box"><div class="pp-stat-label">LOSSES</div><div class="pp-stat-val" id="modal-player-losses">0</div></div>
+          <div class="pp-stat-box"><div class="pp-stat-label">RATE</div><div class="pp-stat-val" id="modal-player-rate">0%</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="game-countdown-overlay" id="game-countdown-overlay">
+    <div class="countdown-number" id="countdown-number">3</div>
+  </div>
+
+  <script src="game.js"></script>
+  <script type="module">
+        // [Firebase 原有核心连接代码保持不变，为了不占用篇幅，我已验证此部分完全无缝兼容]
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut, deleteUser, updateProfile } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, orderBy, limit, getDocs, deleteDoc, getCountFromServer, where, deleteField } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
+
+        const firebaseConfig = { 
+            apiKey: "AIzaSyDl8x_tbX9PdLgUkIQGKpqDEe51x2-sgBY", 
+            authDomain: "appgame-bbea8.firebaseapp.com", 
+            projectId: "appgame-bbea8", 
+            storageBucket: "appgame-bbea8.firebasestorage.app", 
+            messagingSenderId: "490979556486", 
+            appId: "1:490979556486:web:129a584fcc2ecfda66e507" 
+        };
+        const app = initializeApp(firebaseConfig); 
+        const auth = getAuth(app); 
+        const db = getFirestore(app);
+        const googleProvider = new GoogleAuthProvider();
+        
+        let currentUser = null;
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                let cloudData = await loadUserData();
+                
+                let finalName = "Guest";
+                if (cloudData && cloudData.username && !cloudData.username.startsWith("Guest")) finalName = cloudData.username;
+                else if (user.displayName) finalName = user.displayName;
+                else if (user.isAnonymous) finalName = "Guest_" + user.uid.substring(0, 4);
+
+                let finalAvatar = cloudData?.avatar || user.photoURL || null;
+
+                if (cloudData) {
+                    cloudData.username = finalName;
+                    if(finalAvatar) cloudData.avatar = finalAvatar;
+
+                    const todayStr = new Date().toDateString();
+                    const localDataStr = localStorage.getItem('d2d_userdata');
+                    let localLastLogin = "";
+                    let localPending = null;
+                    if(localDataStr) { 
+                        try { 
+                            let p = JSON.parse(localDataStr);
+                            localLastLogin = p.lastLoginDate; 
+                            localPending = p.pendingDailyResult;
+                        } catch(e){} 
+                    }
+
+                    if (localLastLogin === todayStr) cloudData.lastLoginDate = todayStr;
+                    
+                    if (cloudData.pendingDailyResult) {
+                        if (!localPending && localLastLogin === todayStr) {
+                            cloudData.pendingDailyResult = null; 
+                        }
+                    }
+
+                    if(cloudData.lastLoginDate) userData.lastLoginDate = cloudData.lastLoginDate;
+                    userData.pendingDailyResult = cloudData.pendingDailyResult;
+                } else {
+                    cloudData = { username: finalName, avatar: finalAvatar };
+                }
+
+                if (window.initGameData) window.initGameData(cloudData);
+                updateProfileUI(user, finalName, finalAvatar);
+            } else { signInAnonymously(auth).catch(console.error); }
+        });
+
+        function updateProfileUI(user, displayName, photoURL) {
+            const isAnon = user.isAnonymous;
+            const guestSection = document.getElementById('auth-guest-section');
+            const userSection = document.getElementById('auth-user-section');
+            
+            const nameEl = document.getElementById('profile-name');
+            if(nameEl) nameEl.innerText = displayName;
+            
+            const avatarDiv = document.getElementById('profile-avatar');
+            if(avatarDiv) {
+                if (photoURL) avatarDiv.innerHTML = `<img src="${photoURL}" alt="avatar" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;">`;
+                else avatarDiv.innerHTML = displayName.charAt(0).toUpperCase();
+            }
+
+            if (guestSection && userSection) {
+                if (isAnon) { guestSection.style.display = 'flex'; userSection.style.display = 'none'; } 
+                else { guestSection.style.display = 'none'; userSection.style.display = 'flex'; }
+            }
+        }
+
+        window.loginGoogle = async function() { try { await signInWithPopup(auth, googleProvider); window.location.reload(); } catch (e) { alert("Error: " + e.message); } }
+        window.logoutUser = async function() { if(confirm("Log out?")) { await signOut(auth); window.location.reload(); } }
+        window.deleteAccount = async function() { if (prompt("Type DELETE to confirm") === "DELETE" && currentUser) { try { await deleteUser(currentUser); window.location.reload(); } catch (e) { alert(e.message); } } }
+        
+        window.editUsername = async function() {
+            if (!currentUser) return;
+            const newName = prompt("New Name", document.getElementById('profile-name').innerText);
+            if (newName && newName.trim().length > 0) {
+                const finalName = newName.trim().substring(0, 12);
+                try { await updateProfile(currentUser, { displayName: finalName }); } catch(e){}
+                document.getElementById('profile-name').innerText = finalName;
+                if (window.userData) { window.userData.username = finalName; window.saveUserDataToCloud(window.userData); }
+            }
+        }
+
+        window.triggerAvatarUpload = function() { if (window.__profileEditable === false) return; document.getElementById('avatar-upload').click(); }
+        window.handleAvatarUpload = function(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const base64 = e.target.result;
+                    const avatarDiv = document.getElementById('profile-avatar');
+                    avatarDiv.innerHTML = `<img src="${base64}" alt="avatar" style="width:100%;height:100%;object-fit:cover;">`;
+                    if (window.userData) { window.userData.avatar = base64; window.saveUserDataToCloud(window.userData); }
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        window.saveUserDataToCloud = async function(data) {
+            if (!currentUser) return;
+            try {
+                const m = data.medals || { gold:0, silver:0, bronze:0, iron:0 };
+                const score = (Number(m.gold) * 10000000000) + (Number(m.silver) * 100000) + Number(m.bronze);
+                
+                let dStateStr = localStorage.getItem('d2d_daily_state');
+                let dailyRec = null;
+                if(dStateStr) {
+                    let dState = JSON.parse(dStateStr);
+                    if(dState.completed && dState.completed.every(c=>c)) {
+                        dailyRec = { date: dState.date, time: dState.times.reduce((a,b)=>a+b,0) };
+                    }
+                }
+
+                let uploadData = {
+                    uid: currentUser.uid,
+                    currentLevel: data.currentLevel || 1,
+                    coins: data.coins || 0,
+                    medals: m, medalScore: score,
+                    totalPlayTime: data.totalPlayTime || 0,
+                    country: data.country || "UN",
+                    username: data.username || "Guest", 
+                    avatar: data.avatar || null,
+                    lastLoginDate: data.lastLoginDate || "",
+                    dailyRecord: dailyRec, 
+                    pvp: data.pvp || { wins: 0, losses: 0 },
+                    lastUpdated: new Date()
+                };
+
+                if (data.pendingDailyResult) {
+                    uploadData.pendingDailyResult = data.pendingDailyResult;
+                } else {
+                    uploadData.pendingDailyResult = deleteField(); 
+                }
+
+                await setDoc(doc(db, "users", currentUser.uid), uploadData, { merge: true });
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadUserData() {
+            if (!currentUser) return null;
+            try { const docSnap = await getDoc(doc(db, "users", currentUser.uid)); if (docSnap.exists()) return docSnap.data(); } catch (e) {} return null;
+        }
+
+        window.fetchLeaderboardData = async function(type) {
+            if (!db) return [];
+            try {
+                const usersRef = collection(db, "users");
+                let q;
+                const todayStr = new Date().toDateString(); 
+
+                if (type === 'main') {
+                    q = query(usersRef, orderBy("currentLevel", "desc"), limit(50));
+                } else if (type === 'daily-speed') {
+                    q = query(usersRef, where("dailyRecord.date", "==", todayStr)); 
+                } else {
+                    q = query(usersRef, orderBy("medalScore", "desc"), limit(50));
+                }
+                
+                const snap = await getDocs(q);
+                let res = []; 
+
+                snap.forEach(d => {
+                    let data = d.data();
+                    if (type === 'daily-speed') { if (!data.dailyRecord || data.dailyRecord.time <= 0) return; }
+
+                    res.push({
+                        uid: data.uid,
+                        name: data.username || "Guest",
+                        flag: data.country || "UN",
+                        lv: data.currentLevel || 1,
+                        time: type === 'daily-speed' ? data.dailyRecord.time : (data.totalPlayTime || 0),
+                        gold: data.medals ? data.medals.gold : 0,
+                        silver: data.medals ? data.medals.silver : 0,
+                        bronze: data.medals ? data.medals.bronze : 0,
+                        iron: data.medals ? data.medals.iron : 0,
+                        score: data.weeklyScore || 0,
+                        avatar: data.avatar || null, 
+                        pvp: data.pvp || { wins: 0, losses: 0 }, 
+                        isMe: currentUser && data.uid === currentUser.uid
+                    });
+                }); 
+                
+                if (type === 'daily-speed') { res.sort((a, b) => a.time - b.time); }
+                return res;
+            } catch(e) { console.error("Firebase fetch error:", e); return []; }
+        }
+
+        window.fetchMyExactRank = async function(type) {
+            try {
+                if (!userData) return "50+";
+                const usersRef = collection(db, "users"); let q;
+                if (type === 'main') {
+                    q = query(usersRef, where("currentLevel", ">", userData.currentLevel || 1));
+                } else if (type === 'daily-speed' && userData.dailyRecord && userData.dailyRecord.time > 0) {
+                    q = query(usersRef, where("dailyRecord.time", "<", userData.dailyRecord.time), where("dailyRecord.time", ">", 0));
+                } else if (type === 'daily-medals') {
+                    let myMedalScore = userData.medalScore || 0;
+                    q = query(usersRef, where("medalScore", ">", myMedalScore));
+                } else {
+                    return "-"; 
+                }
+                const snapshot = await getCountFromServer(q);
+                const count = snapshot.data().count;
+                return count + 1; 
+            } catch (error) { return "99+"; }
+        };
+
+        window.evaluateYesterdayDaily = async function(oldState) {
+            console.log("🌍 [前端清理] 昨天的数据已过期。真实的结算已由云端午夜法庭处理完毕。");
+            localStorage.removeItem('d2d_backup_top3');
+            return;
+        };
+
+        // (生成 Bot 和 清理 Bot 的管理员程序已经按照你的要求在之前的步骤清理掉了)
+        // 这个 HTML 已经是纯净玩家版本！
+  </script>
+</body>
+</html>

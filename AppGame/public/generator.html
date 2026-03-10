@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Level Baker - 极简规则版</title>
+    <style>
+        body { background: #111; color: #eee; font-family: monospace; padding: 50px; text-align: center; }
+        #progress-container { width: 100%; max-width: 600px; height: 30px; background: #333; margin: 20px auto; border-radius: 15px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: #00ffaa; transition: width 0.1s; }
+        button { padding: 15px 30px; font-size: 18px; cursor: pointer; background: #00ffaa; border: none; border-radius: 5px; color: #000; font-weight: bold; margin: 10px; }
+        button:disabled { background: #555; cursor: not-allowed; }
+        #status { margin-top: 15px; font-size: 14px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <h1>🧩 2x2 硬核防卷 + 随机色生成器</h1>
+    <div id="progress-container"><div id="progress-bar"></div></div>
+    <div id="status">准备就绪 - 目标：300关</div>
+    <button id="btn-start" onclick="startBatch()">开始生产</button>
+    <button id="btn-download" onclick="downloadData()" disabled>下载 levels.json</button>
+
+<script>
+    // ==========================================
+    // 1. 关卡配置 (3:2 比例)
+    // ==========================================
+    
+    // 阶段一：教学
+    const TUTORIAL_PHASE = [
+        { endLevel: 5,  w: 6,  h: 9,  minDist: 3, minColors: 5 }, 
+        { endLevel: 20, w: 8,  h: 12, minDist: 4, minColors: 7 }, 
+        { endLevel: 40, w: 10, h: 15, minDist: 5, minColors: 9 }, 
+        { endLevel: 50, w: 12, h: 18, minDist: 6, minColors: 11 }  
+    ];
+
+    // 阶段二：随机池
+    const RANDOM_POOL = [
+        { w: 8,  h: 12, minDist: 4, minColors: 7, weight: 30 },
+        { w: 10, h: 15, minDist: 5, minColors: 9, weight: 50 },
+        { w: 12, h: 18, minDist: 6, minColors: 11, weight: 20 } 
+    ];
+    
+    let generatedLevels = [];
+    
+    // --- 批量执行 ---
+    async function startBatch() {
+        document.getElementById('btn-start').disabled = true;
+        let totalLevels = 300;
+        generatedLevels = []; 
+
+        for (let currentLevel = 1; currentLevel <= totalLevels; currentLevel++) {
+            let config = (currentLevel <= 50) 
+                ? TUTORIAL_PHASE.find(c => currentLevel <= c.endLevel)
+                : pickRandomConfig();
+
+            // 生成 (可能会重试几次以确保质量)
+            let levelData = await generateOneLevel(config.w, config.h, config.minDist, config.minColors);
+            levelData.id = currentLevel; 
+            generatedLevels.push(levelData);
+            
+            // 更新进度
+            let pct = (currentLevel / totalLevels) * 100;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+            document.getElementById('status').innerText = `正在生成第 ${currentLevel} 关 (${config.w}x${config.h})...`;
+            
+            if(currentLevel % 5 === 0) await new Promise(r => setTimeout(r, 10));
+        }
+        
+        document.getElementById('status').innerText = "✅ 300关生产完毕！请下载";
+        document.getElementById('status').style.color = "#0f0";
+        document.getElementById('btn-download').disabled = false;
+    }
+
+    function pickRandomConfig() {
+        let totalWeight = RANDOM_POOL.reduce((sum, item) => sum + item.weight, 0);
+        let random = Math.random() * totalWeight;
+        for (let item of RANDOM_POOL) {
+            random -= item.weight;
+            if (random <= 0) return item;
+        }
+        return RANDOM_POOL[0];
+    }
+
+    function downloadData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(generatedLevels));
+        const anchor = document.createElement('a');
+        anchor.setAttribute("href", dataStr);
+        anchor.setAttribute("download", "levels.json");
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    }
+
+    // =========================================================
+    // 🧠 核心算法
+    // =========================================================
+    async function generateOneLevel(w, h, minDist, minColors) {
+        let success = false;
+        let attempts = 0;
+        let result = null;
+
+        while (!success && attempts < 300) {
+            attempts++;
+            try {
+                let grid = Array(h).fill().map(() => Array(w).fill(0));
+                let colorId = 1;
+                let paths = [];
+                
+                // 1. 生成主线
+                let failures = 0;
+                while (failures < 30) {
+                    // 【改动点】移除了 maxLen 参数
+                    let path = generatePath(grid, w, h, minDist);
+                    if (path) {
+                        applyPath(grid, path, colorId);
+                        paths.push({ id: colorId, cells: path });
+                        colorId++;
+                        failures = 0;
+                    } else failures++;
+                    
+                    if (countEmpty(grid) < (w * h * 0.1)) break;
+                }
+
+                // 2. 缝隙填充
+                let fillRetries = 15;
+                while (countEmpty(grid) > 0 && fillRetries > 0) {
+                    let path = generatePath(grid, w, h, 2); // 缝隙依然不限长度
+                    if (path) {
+                        applyPath(grid, path, colorId);
+                        paths.push({ id: colorId, cells: path });
+                        colorId++;
+                    } else fillRetries--;
+                }
+
+                // 3. 生成石头 & 约束
+                let stones = [];
+                for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (grid[y][x] === 0) stones.push({x, y});
+                
+                // 4. 【保留】颜色洗牌 (Random Color Assignment)
+                let colorIndices = Array.from({length: paths.length}, (_, i) => i);
+                shuffleArray(colorIndices);
+
+                // 5. 组装数据
+                let finalPaths = paths.map((p, index) => ({
+                    p1: p.cells[0],
+                    p2: p.cells[p.cells.length - 1],
+                    id: p.id,
+                    colorIndex: colorIndices[index], // 分配打乱后的颜色
+                    solution: p.cells
+                }));
+
+                let constraints = generateConstraints(finalPaths);
+
+                // 6. 质量校验
+                // 这里石头比例稍微放宽到 < 0.18 (18%)，保证生成通过率
+                let stoneRatio = stones.length / (w * h);
+                if (finalPaths.length >= minColors && stoneRatio < 0.08) {
+                    success = true;
+                    result = { width: w, height: h, paths: finalPaths, stones: stones, constraints: constraints };
+                }
+            } catch (e) {}
+        }
+        if(!result) return generateOneLevel(w, h, minDist, minColors);
+        return result;
+    }
+
+    // --- 路径生成 (移除长度限制，仅保留2x2限制) ---
+    function generatePath(grid, w, h, minD) {
+        let start = findEmpty(grid, w, h); if(!start) return null;
+        let path = [start]; 
+        // 记录路径点，用于 createsClump 检查
+        let visited = new Set([`${start.x},${start.y}`]); 
+        let curr = start; 
+        let lastDir = {x:0, y:0};
+        
+        while(true) {
+            let moves = [];
+            [[0,-1],[0,1],[-1,0],[1,0]].forEach(d => {
+                let nx=curr.x+d[0], ny=curr.y+d[1];
+                if(nx>=0 && nx<w && ny>=0 && ny<h && grid[ny][nx]===0 && !visited.has(`${nx},${ny}`)) {
+                    
+                    // 【核心规则】如果这一步导致形成 2x2 同色块，绝对禁止！
+                    if (createsClump(path, nx, ny)) return; 
+
+                    let weight = 10;
+                    if(d.x===lastDir.x && d.y===lastDir.y) weight+=50; // 鼓励走直线，看起来更整洁
+                    
+                    // 降低贴边权重，避免贪婪贴边导致卷曲
+                    let neighbors = 0;
+                    [[0,-1],[0,1],[-1,0],[1,0]].forEach(dd=>{
+                        let nnx=nx+dd[0], nny=ny+dd[1];
+                        if(nnx<0||nnx>=w||nny<0||nny>=h||grid[nny][nnx]!==0) neighbors++;
+                    });
+                    weight += neighbors * 5; 
+                    
+                    moves.push({x:nx, y:ny, w:weight});
+                }
+            });
+            
+            if(moves.length===0) break;
+            
+            let total = moves.reduce((a,b)=>a+b.w, 0);
+            let r = Math.random()*total;
+            let next = moves[0];
+            for(let m of moves) { r-=m.w; if(r<=0) { next=m; break; } }
+            
+            lastDir = {x:next.x-curr.x, y:next.y-curr.y};
+            path.push({x:next.x, y:next.y});
+            visited.add(`${next.x},${next.y}`);
+            curr = next;
+        }
+        
+        let end = path[path.length-1];
+        if (Math.abs(start.x-end.x)+Math.abs(start.y-end.y) < minD) return null;
+        return path;
+    }
+
+    // --- 【硬核规则】检测是否形成 2x2 ---
+    // 返回 true 表示会形成拥挤团块，必须禁止
+    function createsClump(currentPath, x, y) {
+        // 辅助函数：判断某个点是否在【当前正在生成的这条线】上
+        const has = (tx, ty) => currentPath.some(p => p.x === tx && p.y === ty);
+
+        // 检查以 (x,y) 为角的四个象限
+        // 1. 左上角 2x2
+        if (has(x-1, y) && has(x, y-1) && has(x-1, y-1)) return true;
+        // 2. 右上角 2x2
+        if (has(x+1, y) && has(x, y-1) && has(x+1, y-1)) return true;
+        // 3. 左下角 2x2
+        if (has(x-1, y) && has(x, y+1) && has(x-1, y+1)) return true;
+        // 4. 右下角 2x2
+        if (has(x+1, y) && has(x, y+1) && has(x+1, y+1)) return true;
+
+        return false;
+    }
+
+    function applyPath(grid, path, id) { path.forEach(p => grid[p.y][p.x] = id); }
+    function findEmpty(grid, w, h) { for(let i=0;i<50;i++) { let x=Math.floor(Math.random()*w), y=Math.floor(Math.random()*h); if(grid[y][x]===0) return {x,y}; } for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(grid[y][x]===0) return {x,y}; return null; }
+    function countEmpty(grid) { let c=0; for(let r of grid) for(let v of r) if(v===0) c++; return c; }
+    function shuffleArray(array) { for (let i = array.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [array[i], array[j]] = [array[j], array[i]]; } }
+
+    // --- 约束生成 (防短路) ---
+    function generateConstraints(allPaths) {
+        let cons = [];
+        allPaths.forEach(p => {
+            let path = p.solution;
+            let start = path[0], end = path[path.length-1];
+            for (let i = 1; i < path.length - 1; i++) {
+                let prev = path[i-1], curr = path[i], next = path[i+1];
+                let needs = false;
+                [[0,-1],[0,1],[-1,0],[1,0]].forEach(d => {
+                    let nx = curr.x + d[0], ny = curr.y + d[1];
+                    let isStart = (nx===start.x && ny===start.y);
+                    let isEnd = (nx===end.x && ny===end.y);
+                    if ((isStart || isEnd) && !(nx===prev.x && ny===prev.y) && !(nx===next.x && ny===next.y)) needs = true;
+                });
+                if (needs) {
+                    let type = getConstraintType(prev, curr, next);
+                    if(type) cons.push({x:curr.x, y:curr.y, type:type});
+                }
+            }
+        });
+        return cons;
+    }
+    function getConstraintType(prev, curr, next) {
+        if (prev.x === next.x) return 'v'; if (prev.y === next.y) return 'h';
+        let n = [prev, next];
+        let T = n.some(p=>p.y<curr.y), B = n.some(p=>p.y>curr.y), L = n.some(p=>p.x<curr.x), R = n.some(p=>p.x>curr.x);
+        if(T&&L) return 'tl'; if(T&&R) return 'tr'; if(B&&L) return 'bl'; if(B&&R) return 'br';
+        return null;
+    }
+</script>
+</body>
+</html>
